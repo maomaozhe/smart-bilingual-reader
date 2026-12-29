@@ -53,6 +53,145 @@ h2 {
   gap: 14px;
 }
 
+.provider-panel {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  background: #f8fafd;
+  border: 1px solid #dde4ee;
+  border-radius: 8px;
+}
+
+.provider-panel[hidden],
+[data-translation-panel][hidden],
+[hidden] {
+  display: none !important;
+}
+
+.inline-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.inline-field input {
+  flex: 1;
+}
+
+button.compact {
+  min-height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.advanced-box {
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #dde4ee;
+  border-radius: 6px;
+}
+
+.advanced-box summary {
+  cursor: pointer;
+  color: #465363;
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.advanced-grid {
+  margin-top: 12px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.chip {
+  min-height: 26px;
+  padding: 0 9px;
+  color: #425166;
+  background: #eef3f8;
+  border: 1px solid #d5dfe9;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+button.chip:hover {
+  background: #e1eaf3;
+}
+
+.save-voice-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #eef5ff;
+  border: 1px solid #c9ddf8;
+  border-radius: 6px;
+}
+
+.save-voice-bar input {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+
+.service-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.detect-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #e8f7ee;
+  border: 1px solid #b7e4c7;
+  border-radius: 6px;
+  color: #166534;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eaeff5;
+  color: #465363;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.status-pill.is-online {
+  background: #e3f6eb;
+  color: #166534;
+}
+
+.status-pill.is-offline {
+  background: #fdebec;
+  color: #b42318;
+}
+
+.panel-hint {
+  margin: 0;
+  color: #5c6b7d;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 label {
   display: grid;
   gap: 6px;
@@ -86,7 +225,7 @@ textarea {
 }
 
 textarea {
-  min-height: 82px;
+  min-height: 76px;
   padding: 9px 10px;
   resize: vertical;
 }
@@ -154,8 +293,13 @@ button.secondary {
   border-color: #cdd5df;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   filter: brightness(0.97);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 #status {

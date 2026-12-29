@@ -52,12 +52,12 @@
             </select>
           </label>
 
-          <label>
+          <label data-translation-panel="libretranslate">
             <span data-i18n="libreUrl">LibreTranslate URL</span>
             <input id="libreTranslateUrl" type="url" placeholder="https://libretranslate.example.com">
           </label>
 
-          <label>
+          <label data-translation-panel="libretranslate">
             <span data-i18n="libreApiKey">LibreTranslate API key</span>
             <input id="libreTranslateApiKey" type="password" autocomplete="off">
           </label>
@@ -68,7 +68,9 @@
             <span data-i18n="testText">Test text</span>
             <textarea id="testText" rows="3">Hello, this extension keeps bilingual translations close to the original page style.</textarea>
           </label>
-          <button id="testTranslate" class="secondary" type="button" data-i18n="testTranslation">Test translation</button>
+          <div class="button-row">
+            <button id="testTranslate" class="secondary" type="button" data-i18n="testTranslation">Test translation</button>
+          </div>
           <output id="testResult"></output>
         </div>
       </section>
@@ -109,59 +111,177 @@
             <span data-i18n="ttsProvider">TTS provider</span>
             <select id="ttsProvider">
               <option value="browser" data-i18n="ttsBrowser">Browser built-in speech</option>
+              <option value="breeze" data-i18n="ttsBreeze">Local BreezeTTS2</option>
               <option value="mimo" data-i18n="ttsMimo">Xiaomi MiMo TTS</option>
-            </select>
-          </label>
-
-          <label>
-            <span data-i18n="mimoModel">MiMo model</span>
-            <select id="mimoModel">
-              <option value="mimo-v2-tts">mimo-v2-tts</option>
-              <option value="mimo-v2.5-tts">mimo-v2.5-tts</option>
-            </select>
-          </label>
-
-          <label>
-            <span data-i18n="mimoApiKey">MiMo API Key</span>
-            <input id="mimoApiKey" type="password" autocomplete="off">
-          </label>
-
-          <label>
-            <span data-i18n="mimoSpeechLanguage">Speech language</span>
-            <select id="mimoSpeechLanguage">
-              <option value="auto" data-i18n="speechLangAuto">Auto</option>
-              <option value="zh" data-i18n="speechLangZh">Chinese</option>
-              <option value="en" data-i18n="speechLangEn">English</option>
-            </select>
-          </label>
-
-          <label>
-            <span data-i18n="mimoVoice">MiMo voice</span>
-            <select id="mimoVoice">
-              <option value="auto" data-i18n="voiceAuto">Auto by language</option>
-              <option value="mimo_default" data-i18n="voiceMimoDefault">MiMo default</option>
-              <option value="default_zh" data-i18n="voiceDefaultZh">Chinese female (v2)</option>
-              <option value="default_en" data-i18n="voiceDefaultEn">English female (v2)</option>
-              <option value="Mia" data-i18n="voiceMia">Mia (v2.5)</option>
-              <option value="Chloe" data-i18n="voiceChloe">Chloe (v2.5)</option>
-              <option value="Milo" data-i18n="voiceMilo">Milo (v2.5)</option>
-              <option value="Dean" data-i18n="voiceDean">Dean (v2.5)</option>
-            </select>
-          </label>
-
-          <label>
-            <span data-i18n="mimoAudioFormat">MiMo audio format</span>
-            <select id="mimoAudioFormat">
-              <option value="wav">wav</option>
-              <option value="mp3">mp3</option>
             </select>
           </label>
         </div>
 
-        <label>
-          <span data-i18n="mimoInstruction">MiMo speaking style</span>
-          <textarea id="mimoInstruction" rows="3"></textarea>
-        </label>
+        <div id="breezeDetectBanner" class="detect-banner" hidden>
+          <span data-i18n="breezeDetectedTip">Local BreezeTTS2 server is running. Switch now to use custom voices and presets.</span>
+          <button id="switchToBreeze" class="compact" type="button" data-i18n="switchToBreeze">Switch to Local BreezeTTS2</button>
+        </div>
+
+        <div id="breezePanel" class="provider-panel" data-tts-panel="breeze" hidden>
+          <div class="service-bar">
+            <span id="breezeStatus" class="status-pill" data-i18n="breezeStatusIdle">Not checked</span>
+            <div class="button-row">
+              <button id="checkBreeze" class="secondary" type="button" data-i18n="breezeCheckServer">Check server &amp; refresh voices</button>
+              <button id="openBreezeWebUi" class="secondary" type="button" data-i18n="breezeOpenWebUi">Open Web UI</button>
+            </div>
+          </div>
+
+          <div class="grid">
+            <label>
+              <span data-i18n="breezeBaseUrl">BreezeTTS2 URL</span>
+              <input id="breezeBaseUrl" type="url" placeholder="http://127.0.0.1:8080">
+            </label>
+
+            <label>
+              <span data-i18n="breezeVoice">Voice source</span>
+              <select id="breezeVoice">
+                <option value="" data-i18n="breezeVoiceDesign">Voice design (use preset / instructions)</option>
+              </select>
+            </label>
+
+            <label id="breezePresetWrap">
+              <span data-i18n="breezePreset">Voice style preset</span>
+              <select id="breezePreset">
+                <option value="yujie_sultry" data-i18n="presetYujieSultry">Sultry mature woman (velvety, breathy)</option>
+                <option value="yujie_cool" data-i18n="presetYujieCool">Cool sophisticated woman (rich alto)</option>
+                <option value="late_night_radio" data-i18n="presetLateNight">Late-night radio (soft, intimate)</option>
+                <option value="gentle_intellectual" data-i18n="presetGentle">Gentle &amp; clear (daily reading)</option>
+                <option value="sweet_lively" data-i18n="presetSweet">Sweet &amp; lively young woman</option>
+                <option value="deep_baritone" data-i18n="presetDeepBaritone">Deep velvety baritone (male)</option>
+                <option value="warm_youth_male" data-i18n="presetWarmMale">Warm young man</option>
+                <option value="studio_bilingual" data-i18n="presetStudio">Bilingual news broadcaster</option>
+                <option value="custom" data-i18n="presetCustom">Custom instructions</option>
+              </select>
+            </label>
+
+            <label>
+              <span data-i18n="breezeSeed">Voice seed (different seeds = different voices)</span>
+              <div class="inline-field">
+                <input id="breezeSeed" type="number" min="0" max="2147483647" step="1">
+                <button id="rollBreezeSeed" class="secondary compact" type="button" data-i18n="breezeRollSeed">Roll seed</button>
+              </div>
+            </label>
+
+            <label>
+              <span><span data-i18n="breezeCfgScale">Style strength (CFG)</span> <span class="value" data-value-for="breezeCfgScale"></span></span>
+              <input id="breezeCfgScale" type="range" min="1" max="4" step="0.25">
+            </label>
+
+            <label>
+              <span><span data-i18n="breezePrebufferSeconds">Stream prebuffer (s)</span> <span class="value" data-value-for="breezePrebufferSeconds"></span></span>
+              <input id="breezePrebufferSeconds" type="range" min="0.25" max="2.5" step="0.25">
+            </label>
+          </div>
+
+          <div id="breezeDesignFields" class="grid">
+            <label>
+              <span data-i18n="breezeInstructionZh">Chinese voice instruction</span>
+              <textarea id="breezeInstructionZh" rows="2"></textarea>
+            </label>
+
+            <label>
+              <span data-i18n="breezeInstructionEn">English voice instruction</span>
+              <textarea id="breezeInstructionEn" rows="2"></textarea>
+            </label>
+          </div>
+
+          <div id="breezeDirectionWrap" hidden>
+            <label>
+              <span data-i18n="breezeDirection">Delivery direction for saved voice (optional)</span>
+              <input id="breezeDirection" type="text" placeholder="e.g. Speak softly with a warm, unhurried tone / 语气轻柔慵懒一点">
+            </label>
+          </div>
+
+          <label class="check">
+            <input id="breezeStream" type="checkbox">
+            <span data-i18n="breezeStream">Stream audio while generating (faster first audio)</span>
+          </label>
+
+          <details class="advanced-box">
+            <summary data-i18n="breezeAdvanced">Advanced sampling parameters (0 = model default)</summary>
+            <div class="grid advanced-grid">
+              <label>
+                <span><span data-i18n="breezeTemperature">Temperature</span> <span class="value" data-value-for="breezeTemperature"></span></span>
+                <input id="breezeTemperature" type="range" min="0" max="1.4" step="0.05">
+              </label>
+
+              <label>
+                <span><span data-i18n="breezeTopP">Top-P</span> <span class="value" data-value-for="breezeTopP"></span></span>
+                <input id="breezeTopP" type="range" min="0" max="1" step="0.05">
+              </label>
+
+              <label>
+                <span data-i18n="breezeTopK">Top-K (0 = default 50)</span>
+                <input id="breezeTopK" type="number" min="0" max="200" step="1">
+              </label>
+
+              <label>
+                <span><span data-i18n="breezeRepetitionPenalty">Repetition penalty</span> <span class="value" data-value-for="breezeRepetitionPenalty"></span></span>
+                <input id="breezeRepetitionPenalty" type="range" min="0" max="1.5" step="0.05">
+              </label>
+            </div>
+          </details>
+
+          <p class="panel-hint" data-i18n="breezeHint">Tip: CFG 1.5–2.0 follows persona prompts (such as sultry/mature voice) much better than 1.0 without harshness. Roll the seed to audition different voices, then lock your favorite preview into BreezeTTS2's permanent voice library for 100% consistent timbre.</p>
+        </div>
+
+        <div id="mimoPanel" class="provider-panel" data-tts-panel="mimo" hidden>
+          <div class="grid">
+            <label>
+              <span data-i18n="mimoModel">MiMo model</span>
+              <select id="mimoModel">
+                <option value="mimo-v2-tts">mimo-v2-tts</option>
+                <option value="mimo-v2.5-tts">mimo-v2.5-tts</option>
+              </select>
+            </label>
+
+            <label>
+              <span data-i18n="mimoApiKey">MiMo API Key</span>
+              <input id="mimoApiKey" type="password" autocomplete="off">
+            </label>
+
+            <label>
+              <span data-i18n="mimoSpeechLanguage">Speech language</span>
+              <select id="mimoSpeechLanguage">
+                <option value="auto" data-i18n="speechLangAuto">Auto</option>
+                <option value="zh" data-i18n="speechLangZh">Chinese</option>
+                <option value="en" data-i18n="speechLangEn">English</option>
+              </select>
+            </label>
+
+            <label>
+              <span data-i18n="mimoVoice">MiMo voice</span>
+              <select id="mimoVoice">
+                <option value="auto" data-i18n="voiceAuto">Auto by language</option>
+                <option value="mimo_default" data-i18n="voiceMimoDefault">MiMo default</option>
+                <option value="default_zh" data-i18n="voiceDefaultZh">Chinese female (v2)</option>
+                <option value="default_en" data-i18n="voiceDefaultEn">English female (v2)</option>
+                <option value="Mia" data-i18n="voiceMia">Mia (v2.5)</option>
+                <option value="Chloe" data-i18n="voiceChloe">Chloe (v2.5)</option>
+                <option value="Milo" data-i18n="voiceMilo">Milo (v2.5)</option>
+                <option value="Dean" data-i18n="voiceDean">Dean (v2.5)</option>
+              </select>
+            </label>
+
+            <label>
+              <span data-i18n="mimoAudioFormat">MiMo audio format</span>
+              <select id="mimoAudioFormat">
+                <option value="wav">wav</option>
+                <option value="mp3">mp3</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            <span data-i18n="mimoInstruction">MiMo speaking style</span>
+            <textarea id="mimoInstruction" rows="3"></textarea>
+          </label>
+        </div>
 
         <div class="checks">
           <label class="check">
@@ -172,7 +292,12 @@
             <input id="speakTranslatedText" type="checkbox">
             <span data-i18n="speakTranslatedText">Read translation automatically after selection</span>
           </label>
+          <label class="check">
+            <input id="ttsFallbackToBrowser" type="checkbox">
+            <span data-i18n="ttsFallbackToBrowser">Fall back to browser speech if local or cloud TTS fails</span>
+          </label>
         </div>
+
         <div class="grid">
           <label>
             <span><span data-i18n="speechRate">Speech rate</span> <span class="value" data-value-for="speechRate"></span></span>
@@ -183,9 +308,109 @@
             <input id="speechPitch" type="range" min="0.7" max="1.5" step="0.1">
           </label>
         </div>
-        <div class="button-row">
-          <button id="previewZh" class="secondary" type="button" data-i18n="previewZh">Preview Chinese</button>
-          <button id="previewEn" class="secondary" type="button" data-i18n="previewEn">Preview English</button>
+
+        <div class="test-panel">
+          <label>
+            <span id="speechPreviewLabel" data-i18n="speechPreviewTextPlain">Custom preview text</span>
+            <textarea id="speechPreviewText" rows="2"></textarea>
+          </label>
+          <div class="chip-row" id="vocalTagChips" hidden>
+            <button type="button" class="chip" data-tag="[笑] ">+ [笑]</button>
+            <button type="button" class="chip" data-tag="[叹气] ">+ [叹气]</button>
+            <button type="button" class="chip" data-tag="[清嗓子] ">+ [清嗓子]</button>
+            <button type="button" class="chip" data-tag="(sigh) ">+ (sigh)</button>
+            <button type="button" class="chip" data-tag="(laugh) ">+ (laugh)</button>
+            <button type="button" class="chip" data-tag="(whispers) ">+ (whispers)</button>
+          </div>
+          <div class="button-row">
+            <button id="previewZh" class="secondary" type="button" data-i18n="previewZh">Preview Chinese</button>
+            <button id="previewEn" class="secondary" type="button" data-i18n="previewEn">Preview English</button>
+            <button id="previewCustom" class="secondary" type="button" data-i18n="previewCustom">Preview text above</button>
+            <button id="rollAndPreview" class="secondary" type="button" data-i18n="rollAndPreview" hidden>Roll new voice &amp; preview</button>
+            <button id="stopPreview" class="secondary" type="button" data-i18n="stopPreview">Stop</button>
+          </div>
+
+          <div id="saveVoiceBar" class="save-voice-bar" hidden>
+            <input id="saveVoiceName" type="text" placeholder="yujie_sultry_1">
+            <button id="savePreviewVoice" class="secondary" type="button" data-i18n="savePreviewVoice">Lock last preview as saved voice</button>
+          </div>
+
+          <output id="speechResult"></output>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h2 data-i18n="podcastSection">AI Podcast Agent</h2>
+        <p class="panel-hint" data-i18n="podcastSectionHint">Turn any technical blog or long article into a spoken podcast script via an OpenAI-compatible LLM (local Ollama/LM Studio or cloud API), then play the full episode or any single segment with BreezeTTS2 / MiMo / Browser speech.</p>
+        <div class="grid">
+          <label>
+            <span data-i18n="podcastLlmPreset">LLM provider preset</span>
+            <select id="podcastLlmPreset">
+              <option value="deepseek" data-i18n="llmPresetDeepseek">DeepSeek</option>
+              <option value="openai" data-i18n="llmPresetOpenai">OpenAI</option>
+              <option value="dashscope" data-i18n="llmPresetDashscope">Alibaba DashScope (Qwen)</option>
+              <option value="mimo" data-i18n="llmPresetMimo">Xiaomi MiMo (can reuse MiMo key)</option>
+              <option value="openrouter" data-i18n="llmPresetOpenrouter">OpenRouter</option>
+              <option value="ollama" data-i18n="llmPresetOllama">Ollama (local, no API key needed)</option>
+              <option value="lmstudio" data-i18n="llmPresetLmstudio">LM Studio (local, no API key needed)</option>
+              <option value="custom" data-i18n="llmPresetCustom">Custom OpenAI-compatible endpoint</option>
+            </select>
+          </label>
+
+          <label>
+            <span data-i18n="podcastLlmModel">LLM model</span>
+            <input id="podcastLlmModel" type="text" placeholder="deepseek-chat">
+          </label>
+
+          <label>
+            <span data-i18n="podcastLlmBaseUrl">LLM Base URL</span>
+            <input id="podcastLlmBaseUrl" type="url" placeholder="https://api.deepseek.com/v1">
+          </label>
+
+          <label>
+            <span data-i18n="podcastLlmApiKey">LLM API Key (optional for localhost)</span>
+            <input id="podcastLlmApiKey" type="password" autocomplete="off">
+          </label>
+
+          <label>
+            <span data-i18n="podcastLanguage">Podcast language</span>
+            <select id="podcastLanguage">
+              <option value="zh-CN" data-i18n="podcastLangZh">Chinese (natural spoken)</option>
+              <option value="en" data-i18n="podcastLangEn">English</option>
+              <option value="bilingual" data-i18n="podcastLangBilingual">Bilingual (ZH + EN terms/highlights)</option>
+            </select>
+          </label>
+
+          <label>
+            <span data-i18n="podcastStyle">Podcast style</span>
+            <select id="podcastStyle">
+              <option value="deep_dive" data-i18n="podcastStyleDeep">Deep technical / insight breakdown</option>
+              <option value="casual" data-i18n="podcastStyleCasual">Casual storytelling</option>
+              <option value="brief" data-i18n="podcastStyleBrief">Concise executive brief</option>
+              <option value="late_night" data-i18n="podcastStyleLateNight">Late-night radio storytelling</option>
+            </select>
+          </label>
+
+          <label>
+            <span data-i18n="podcastDuration">Episode length</span>
+            <select id="podcastDuration">
+              <option value="short" data-i18n="podcastDurShort">Short (4–6 segments)</option>
+              <option value="medium" data-i18n="podcastDurMedium">Medium (7–10 segments)</option>
+              <option value="long" data-i18n="podcastDurLong">Deep (11–15 segments)</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          <span data-i18n="podcastCustomPrompt">Default Agent editorial focus (optional)</span>
+          <textarea id="podcastCustomPrompt" rows="2" placeholder="e.g. Focus on actionable engineering insights, prompt patterns, and real pitfalls; skip marketing intro."></textarea>
+        </label>
+
+        <div class="test-panel">
+          <div class="button-row">
+            <button id="testPodcastLlm" class="secondary" type="button" data-i18n="testPodcastLlm">Test LLM connection</button>
+          </div>
+          <output id="podcastLlmResult"></output>
         </div>
       </section>
 
@@ -194,6 +419,8 @@
         <span id="status"></span>
       </footer>
     </main>
+    <script src="shared.js"></script>
+    <script src="audio-player.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

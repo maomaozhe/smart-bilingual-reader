@@ -11,22 +11,35 @@ if (fs.existsSync(output)) {
   fs.rmSync(output);
 }
 
-const result = spawnSync(
+const includeItems = [
+  "manifest.json",
+  "src",
+  "README.md",
+  "README_EN.md",
+  "LICENSE",
+  "package.json"
+];
+
+let result = spawnSync(
   "zip",
-  [
-    "-r",
-    output,
-    "manifest.json",
-    "src",
-    "README.md",
-    "README_EN.md",
-    "LICENSE",
-    "package.json",
-    "-x",
-    "*/.DS_Store"
-  ],
+  ["-r", output, ...includeItems, "-x", "*/.DS_Store"],
   { cwd: root, stdio: "inherit" }
 );
+
+if (result.error?.code === "ENOENT" && process.platform === "win32") {
+  const pathsLiteral = includeItems.map((item) => `'${item}'`).join(", ");
+  result = spawnSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      `Compress-Archive -Path ${pathsLiteral} -DestinationPath '${output}' -Force`
+    ],
+    { cwd: root, stdio: "inherit" }
+  );
+}
 
 if (result.status !== 0) {
   throw new Error("zip command failed");

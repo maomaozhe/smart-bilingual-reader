@@ -2,9 +2,17 @@
   "manifest_version": 3,
   "name": "Smart Bilingual Reader",
   "description": "Selection translation, text-to-speech, and one-click bilingual webpages.",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["https://translate.googleapis.com/*", "https://api.xiaomimimo.com/*", "https://*/*", "http://*/*"],
+  "host_permissions": [
+    "https://translate.googleapis.com/*",
+    "https://api.xiaomimimo.com/*",
+    "https://token-plan-cn.xiaomimimo.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://*/*",
+    "http://*/*"
+  ],
   "background": {
     "service_worker": "src/background.js"
   },
@@ -18,13 +26,20 @@
         "mac": "Alt+Shift+T"
       },
       "description": "Toggle bilingual page"
+    },
+    "open-podcast": {
+      "suggested_key": {
+        "default": "Alt+Shift+P",
+        "mac": "Alt+Shift+P"
+      },
+      "description": "Open AI Podcast drawer for current page"
     }
   },
   "options_page": "src/options.html",
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/content.js"],
+      "js": ["src/shared.js", "src/audio-player.js", "src/podcast-panel.js", "src/content.js"],
       "css": ["src/content.css"],
       "run_at": "document_idle"
     }

@@ -2,8 +2,8 @@
   position: fixed;
   z-index: 2147483647;
   width: fit-content;
-  min-width: 150px;
-  max-width: min(240px, calc(100vw - 24px));
+  min-width: 158px;
+  max-width: min(260px, calc(100vw - 24px));
   max-height: min(220px, calc(100vh - 24px));
   overflow: auto;
   padding: 8px 9px 7px;
@@ -57,10 +57,37 @@
 .sbr-selection-translated {
   color: #111820;
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   font-size: 13px;
   line-height: 1.3;
   white-space: pre-wrap;
+}
+
+.sbr-selection-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sbr-copy-button {
+  padding: 1px 6px;
+  border: 1px solid #d8dee4;
+  border-radius: 4px;
+  background: #f6f8fa;
+  color: #425166;
+  cursor: pointer;
+  font: 10px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.sbr-copy-button:hover:not(:disabled) {
+  background: #eaf0f6;
+  color: #172026;
+}
+
+.sbr-copy-button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .sbr-selection-status {
@@ -75,14 +102,15 @@
 }
 
 .sbr-hover-speak-button,
-.sbr-page-speak-button {
+.sbr-page-speak-button,
+.sbr-page-podcast-button {
   position: fixed;
   z-index: 2147483646;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: #172026;
   background: rgba(255, 255, 255, 0.94);
@@ -90,22 +118,37 @@
   border-radius: 50%;
   box-shadow: 0 8px 22px rgba(20, 28, 36, 0.16);
   cursor: pointer;
-  font: 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   opacity: 0;
   transform: translateY(2px);
-  transition: opacity 120ms ease, transform 120ms ease, background 120ms ease;
+  transition: opacity 120ms ease, transform 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .sbr-hover-speak-button:not([hidden]),
-.sbr-page-speak-button {
-  opacity: 0.72;
+.sbr-page-speak-button,
+.sbr-page-podcast-button {
+  opacity: 0.78;
   transform: translateY(0);
 }
 
 .sbr-hover-speak-button:hover,
-.sbr-page-speak-button:hover {
+.sbr-page-speak-button:hover,
+.sbr-page-podcast-button:hover {
   opacity: 1;
   background: #ffffff;
+}
+
+.sbr-hover-speak-button.is-speaking,
+.sbr-page-speak-button.is-speaking {
+  opacity: 1;
+  color: #ffffff;
+  background: #2367c8;
+  border-color: #2367c8;
+}
+
+.sbr-hover-speak-button.is-speaking:hover,
+.sbr-page-speak-button.is-speaking:hover {
+  background: #1b56ac;
 }
 
 .sbr-hover-speak-button[hidden] {
@@ -115,6 +158,312 @@
 .sbr-page-speak-button {
   right: 16px;
   bottom: 58px;
+}
+
+.sbr-page-podcast-button {
+  right: 16px;
+  bottom: 94px;
+  font-size: 13px;
+}
+
+.sbr-reading-block {
+  background-color: rgba(35, 103, 200, 0.08) !important;
+  border-radius: 4px;
+  transition: background-color 180ms ease;
+}
+
+.sbr-podcast-drawer {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  color: #172026;
+  background: #ffffff;
+  border: 1px solid #d5dde7;
+  border-radius: 12px;
+  box-shadow: 0 20px 56px rgba(15, 23, 42, 0.24);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+
+.sbr-podcast-drawer[hidden] {
+  display: none !important;
+}
+
+.sbr-podcast-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #f6f9fc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.sbr-podcast-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.sbr-podcast-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sbr-podcast-close {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #5c6b7d;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sbr-podcast-close:hover {
+  background: #e6edf5;
+  color: #172026;
+}
+
+.sbr-podcast-controls {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e7edf4;
+  background: #fbfcfe;
+}
+
+.sbr-podcast-select-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sbr-podcast-controls select,
+.sbr-podcast-focus {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 7px;
+  color: #172026;
+  background: #ffffff;
+  border: 1px solid #cdd5df;
+  border-radius: 6px;
+  font: 12px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  box-sizing: border-box;
+}
+
+.sbr-podcast-generate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sbr-podcast-source-info {
+  color: #657386;
+  font-size: 11px;
+  text-align: right;
+}
+
+.sbr-podcast-primary {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #2367c8;
+  border-radius: 6px;
+  background: #2367c8;
+  color: #ffffff;
+  font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.sbr-podcast-primary:hover:not(:disabled) {
+  background: #1b56ac;
+}
+
+.sbr-podcast-primary:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.sbr-podcast-ghost {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid #cfd7e2;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334155;
+  font: 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.sbr-podcast-ghost:hover {
+  background: #f1f5f9;
+}
+
+.sbr-podcast-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  background: #fdebec;
+  border-bottom: 1px solid #f5c2c7;
+  color: #b42318;
+  font-size: 12px;
+}
+
+.sbr-podcast-error[hidden] {
+  display: none !important;
+}
+
+.sbr-podcast-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px 18px;
+}
+
+.sbr-podcast-empty {
+  padding: 18px 12px;
+  color: #5c6b7d;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.sbr-podcast-meta {
+  margin-bottom: 10px;
+}
+
+.sbr-podcast-ep-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: #111820;
+}
+
+.sbr-podcast-ep-summary {
+  margin: 0 0 8px;
+  color: #4c5967;
+  font-size: 12px;
+}
+
+.sbr-podcast-angle {
+  padding: 8px 10px;
+  background: #f3f7fd;
+  border-left: 3px solid #2367c8;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.sbr-podcast-angle-label {
+  display: inline-block;
+  margin-right: 6px;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.sbr-podcast-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e7edf4;
+}
+
+.sbr-podcast-status {
+  margin-left: auto;
+  color: #5c6b7d;
+  font-size: 11px;
+}
+
+.sbr-podcast-segments {
+  display: grid;
+  gap: 10px;
+}
+
+.sbr-podcast-segment {
+  padding: 10px 11px;
+  background: #f9fbfd;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.sbr-podcast-segment.is-playing {
+  background: #eef5ff;
+  border-color: #2367c8;
+  box-shadow: 0 4px 14px rgba(35, 103, 200, 0.14);
+}
+
+.sbr-podcast-seg-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.sbr-podcast-seg-num {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e6effa;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sbr-podcast-seg-title {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.sbr-podcast-seg-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.sbr-podcast-seg-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sbr-podcast-seg-btn:hover {
+  background: #2367c8;
+  border-color: #2367c8;
+  color: #ffffff;
+}
+
+.sbr-podcast-seg-btn.secondary {
+  color: #5c6b7d;
+}
+
+.sbr-podcast-seg-text {
+  margin: 0;
+  color: #172026;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
 }
 
 .sbr-page-toast {

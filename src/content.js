@@ -1,22 +1,12 @@
-const DEFAULT_SETTINGS = {
-  targetLanguage: "zh-CN",
-  autoSpeakSelection: false,
-  speakTranslatedText: false,
-  speechRate: 1,
-  speechPitch: 1,
-  uiLanguage: "auto",
-  ttsProvider: "browser",
-  mimoModel: "mimo-v2-tts",
-  mimoApiKey: "",
-  mimoSpeechLanguage: "auto",
-  mimoVoice: "auto",
-  mimoInstruction: "自然、清晰、适合阅读网页内容。",
-  mimoAudioFormat: "mp3",
-  bilingualStyleMode: "match",
-  bilingualOpacity: 0.82,
-  bilingualMaxBlocks: 180,
-  bilingualMinCharacters: 18
-};
+const {
+  DEFAULT_SETTINGS,
+  normalizeBreezeBaseUrl,
+  resolveBreezeInstruction,
+  splitTextForTts,
+  decodeBase64
+} = globalThis.SBRShared;
+const SBRAudio = globalThis.SBRAudio;
+const SBRPodcast = globalThis.SBRPodcast;
 
 const I18N = {
   en: {
@@ -28,9 +18,18 @@ const I18N = {
     bilingualOff: "Bilingual page off",
     noReadableText: "No readable text found",
     reading: "Reading...",
+    readingProgress: (current, total) => `Reading ${current}/${total}...`,
+    readOriginal: "Read original",
+    copyTranslation: "Copy",
+    copied: "Copied",
+    copyFailed: "Copy failed",
     readBlock: "Read this block",
+    stopBlock: "Stop reading this block",
     readPage: "Read page",
+    openPodcast: "Convert page to AI Podcast",
+    stopReading: "Stop reading",
     ttsFailed: "Speech synthesis failed.",
+    ttsFallbackNotice: (detail) => `${detail} (switched to browser speech)`,
     translatingBlocks: (count) => `Translating ${count} text blocks...`,
     bilingualOn: (count) => `Bilingual page on: ${count} blocks translated`
   },
@@ -43,9 +42,18 @@ const I18N = {
     bilingualOff: "已关闭双语网页",
     noReadableText: "没有找到可翻译文本",
     reading: "朗读中...",
+    readingProgress: (current, total) => `朗读中 ${current}/${total}...`,
+    readOriginal: "朗读原文",
+    copyTranslation: "复制",
+    copied: "已复制",
+    copyFailed: "复制失败",
     readBlock: "朗读这一段",
+    stopBlock: "停止朗读这一段",
     readPage: "朗读全文",
+    openPodcast: "生成网页 AI 播客",
+    stopReading: "停止朗读",
     ttsFailed: "语音合成失败。",
+    ttsFallbackNotice: (detail) => `${detail}（已回退浏览器朗读）`,
     translatingBlocks: (count) => `正在翻译 ${count} 个文本块...`,
     bilingualOn: (count) => `已开启双语网页：翻译 ${count} 个文本块`
   }
@@ -111,9 +119,14 @@ let bilingualEnabled = false;
 let bilingualBusy = false;
 let hoverSpeakButton;
 let pageSpeakButton;
+let pagePodcastButton;
+let podcastController;
 let hoverBlock;
-let currentAudio;
-let currentAudioCtx;
+let activeReadingElement = null;
+let isSpeaking = false;
+let speechSessionId = 0;
+let activePlayback = null;
+let activeAudioCtx = null;
 const speechCache = new Map();
 
 init();
@@ -130,15 +143,22 @@ async function init() {
     }
 
     refreshSelectionCardStatus();
+    refreshSpeakButtons();
+    podcastController?.syncFromSettings();
+    podcastController?.localizeDrawer();
   });
 
   document.addEventListener("mouseup", handleSelection, true);
   document.addEventListener("keyup", handleSelectionKeyup, true);
+  document.addEventListener("keydown", handleDocumentKeydown, true);
   document.addEventListener("scroll", hideSelectionCard, true);
   document.addEventListener("mousedown", handleDocumentMouseDown, true);
   document.addEventListener("mouseover", handleReadableBlockHover, true);
   document.addEventListener("scroll", repositionHoverSpeakButton, true);
   window.addEventListener("resize", repositionHoverSpeakButton);
+  window.addEventListener("pagehide", stopSpeech);
+  createPodcastControllerInstance();
+  createPagePodcastButton();
   createPageSpeakButton();
 }
 
@@ -156,8 +176,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ ok: true });
   }
 
+  if (message?.type === "stopSpeech") {
+    stopSpeech();
+    sendResponse({ ok: true });
+  }
+
+  if (message?.type === "openPodcastPanel") {
+    podcastController?.toggle();
+    sendResponse({ ok: true });
+  }
+
   return false;
 });
+
+function handleDocumentKeydown(event) {
+  if (event.key === "Escape" && isSpeaking) {
+    stopSpeech();
+  }
+}
 
 function handleSelectionKeyup(event) {
   if (event.key === "Shift" || event.key.startsWith("Arrow")) {
@@ -173,7 +209,7 @@ async function handleSelection() {
   }
 
   lastSelectionText = text;
-  showSelectionCard(text, t("translating"));
+  showSelectionCard(text, t("translating"), "");
 
   if (settings.autoSpeakSelection) {
     void speak(text);
@@ -181,13 +217,14 @@ async function handleSelection() {
 
   try {
     const result = await translate(text);
-    showSelectionCard(text, result.translated || t("noTranslation"));
+    const translated = result.translated || "";
+    showSelectionCard(text, translated || t("noTranslation"), translated);
 
-    if (settings.speakTranslatedText && result.translated) {
-      void speak(result.translated);
+    if (settings.speakTranslatedText && translated) {
+      void speak(translated);
     }
   } catch (error) {
-    showSelectionCard(text, error.message || t("translationFailed"));
+    showSelectionCard(text, error.message || t("translationFailed"), "");
   }
 }
 
@@ -199,15 +236,24 @@ function handleDocumentMouseDown(event) {
   hideSelectionCard();
 }
 
-function showSelectionCard(original, translated) {
+function showSelectionCard(original, translatedDisplay, copyableTranslation = "") {
   const range = getSelectionRange();
   if (!range) {
     return;
   }
 
   selectionCard ||= createSelectionCard();
+  selectionCard.dataset.translated = copyableTranslation;
   selectionCard.querySelector(".sbr-selection-original").textContent = original;
-  selectionCard.querySelector(".sbr-selection-translated").textContent = translated;
+  selectionCard.querySelector(".sbr-selection-translated").textContent = translatedDisplay;
+
+  const copyButton = selectionCard.querySelector("button[data-action='copy-translation']");
+  if (copyButton) {
+    copyButton.textContent = t("copyTranslation");
+    copyButton.disabled = !copyableTranslation;
+  }
+
+  refreshSelectionCardStatus(selectionCard);
   selectionCard.hidden = false;
 
   const rect = range.getBoundingClientRect();
@@ -226,29 +272,76 @@ function createSelectionCard() {
   card.innerHTML = `
     <div class="sbr-selection-original-row">
       <span class="sbr-selection-original"></span>
-      <button class="sbr-speak-button" data-action="speak-original" title="朗读原文" aria-label="朗读原文">▶</button>
+      <button class="sbr-speak-button" type="button" data-action="speak-original">▶</button>
     </div>
     <div class="sbr-selection-translated"></div>
-    <div class="sbr-selection-status"></div>
+    <div class="sbr-selection-footer">
+      <button class="sbr-copy-button" type="button" data-action="copy-translation"></button>
+      <div class="sbr-selection-status"></div>
+    </div>
   `;
   refreshSelectionCardStatus(card);
 
   card.addEventListener("mousedown", (event) => event.stopPropagation());
   card.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action='speak-original']");
-    if (!button) {
+    const speakButton = event.target.closest("button[data-action='speak-original']");
+    if (speakButton) {
+      void speak(card.querySelector(".sbr-selection-original").textContent);
       return;
     }
 
-    void speak(card.querySelector(".sbr-selection-original").textContent);
+    const copyButton = event.target.closest("button[data-action='copy-translation']");
+    if (copyButton && card.dataset.translated) {
+      void copyTextToClipboard(card.dataset.translated, copyButton);
+    }
   });
 
   document.documentElement.append(card);
   return card;
 }
 
+async function copyTextToClipboard(text, button) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.append(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      textarea.remove();
+    }
+    button.textContent = t("copied");
+    setTimeout(() => {
+      if (button.isConnected) {
+        button.textContent = t("copyTranslation");
+      }
+    }, 1200);
+  } catch (_) {
+    toast(t("copyFailed"));
+  }
+}
+
 function refreshSelectionCardStatus(card = selectionCard) {
-  card?.querySelector(".sbr-selection-status")?.replaceChildren(document.createTextNode(settings.targetLanguage));
+  if (!card) {
+    return;
+  }
+
+  const speakButton = card.querySelector("button[data-action='speak-original']");
+  if (speakButton) {
+    speakButton.title = t("readOriginal");
+    speakButton.setAttribute("aria-label", t("readOriginal"));
+  }
+
+  const copyButton = card.querySelector("button[data-action='copy-translation']");
+  if (copyButton && copyButton.textContent !== t("copied")) {
+    copyButton.textContent = t("copyTranslation");
+  }
+
+  card.querySelector(".sbr-selection-status")?.replaceChildren(document.createTextNode(settings.targetLanguage));
 }
 
 function hideSelectionCard() {
@@ -257,23 +350,90 @@ function hideSelectionCard() {
   }
 }
 
+function createPodcastControllerInstance() {
+  if (!SBRPodcast) {
+    return;
+  }
+  podcastController = SBRPodcast.createPodcastController({
+    resolveUiLanguage,
+    getSettings: () => settings,
+    updateSetting: (key, value) => {
+      settings[key] = value;
+      void chrome.storage.sync.set({ [key]: value });
+    },
+    openOptionsPage: () => sendRuntimeMessage({ type: "openOptionsPage" }),
+    generatePodcastScript: (article, options) =>
+      sendRuntimeMessage({ type: "generatePodcastScript", article, options }),
+    playPodcastSegments: (segments, callbacks) => speakPodcastSegments(segments, callbacks),
+    stopSpeech
+  });
+}
+
+function createPagePodcastButton() {
+  pagePodcastButton = document.createElement("button");
+  pagePodcastButton.className = "sbr-page-podcast-button";
+  pagePodcastButton.type = "button";
+  pagePodcastButton.textContent = "🎙";
+  pagePodcastButton.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    podcastController?.toggle();
+  });
+  document.documentElement.append(pagePodcastButton);
+}
+
 function createPageSpeakButton() {
   pageSpeakButton = document.createElement("button");
   pageSpeakButton.className = "sbr-page-speak-button";
   pageSpeakButton.type = "button";
-  pageSpeakButton.textContent = "▶";
-  pageSpeakButton.title = t("readPage");
-  pageSpeakButton.setAttribute("aria-label", t("readPage"));
+  refreshSpeakButtons();
   pageSpeakButton.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
+    if (isSpeaking) {
+      stopSpeech();
+      return;
+    }
     void speakPage();
   });
   document.documentElement.append(pageSpeakButton);
 }
 
+function refreshSpeakButtons() {
+  if (pageSpeakButton) {
+    pageSpeakButton.textContent = isSpeaking ? "■" : "▶";
+    pageSpeakButton.classList.toggle("is-speaking", isSpeaking);
+    const label = isSpeaking ? t("stopReading") : t("readPage");
+    pageSpeakButton.title = label;
+    pageSpeakButton.setAttribute("aria-label", label);
+  }
+
+  if (pagePodcastButton) {
+    pagePodcastButton.title = t("openPodcast");
+    pagePodcastButton.setAttribute("aria-label", t("openPodcast"));
+  }
+
+  if (hoverSpeakButton) {
+    const isActiveHoverBlock = Boolean(isSpeaking && hoverBlock && hoverBlock === activeReadingElement);
+    hoverSpeakButton.textContent = isActiveHoverBlock ? "■" : "▶";
+    hoverSpeakButton.classList.toggle("is-speaking", isActiveHoverBlock);
+    const hoverLabel = isActiveHoverBlock ? t("stopBlock") : t("readBlock");
+    hoverSpeakButton.title = hoverLabel;
+    hoverSpeakButton.setAttribute("aria-label", hoverLabel);
+  }
+}
+
+function setSpeakingState(active) {
+  isSpeaking = Boolean(active);
+  refreshSpeakButtons();
+}
+
 function handleReadableBlockHover(event) {
-  if (event.target.closest(".sbr-selection-card, .sbr-page-toast, .sbr-hover-speak-button, .sbr-page-speak-button")) {
+  if (
+    event.target.closest(
+      ".sbr-selection-card, .sbr-podcast-drawer, .sbr-page-toast, .sbr-hover-speak-button, .sbr-page-speak-button, .sbr-page-podcast-button"
+    )
+  ) {
     return;
   }
 
@@ -289,8 +449,7 @@ function handleReadableBlockHover(event) {
 function showHoverSpeakButton(block) {
   hoverSpeakButton ||= createHoverSpeakButton();
   hoverSpeakButton.hidden = false;
-  hoverSpeakButton.title = t("readBlock");
-  hoverSpeakButton.setAttribute("aria-label", t("readBlock"));
+  refreshSpeakButtons();
   repositionHoverSpeakButton(block);
 }
 
@@ -303,9 +462,14 @@ function createHoverSpeakButton() {
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (hoverBlock) {
-      void speak(getElementText(hoverBlock));
+    if (!hoverBlock) {
+      return;
     }
+    if (isSpeaking && activeReadingElement === hoverBlock) {
+      stopSpeech();
+      return;
+    }
+    void speak(getElementText(hoverBlock), { highlightElement: hoverBlock });
   });
   document.documentElement.append(button);
   return button;
@@ -329,11 +493,27 @@ function repositionHoverSpeakButton(block = hoverBlock) {
 }
 
 async function speakPage() {
-  const text = collectReadableBlocks()
-    .map((block) => block.text)
-    .join("\n\n")
-    .slice(0, 4000);
-  await speak(text);
+  const blocks = collectReadableBlocks();
+  if (!blocks.length) {
+    toast(t("noReadableText"));
+    return;
+  }
+
+  const maxChars = settings.ttsProvider === "breeze"
+    ? { cjkMaxChars: 160, latinMaxChars: 320 }
+    : { cjkMaxChars: 500, latinMaxChars: 1000 };
+
+  const chunks = [];
+  for (const block of blocks.slice(0, 60)) {
+    chunks.push(...splitTextForTts(block.text, maxChars));
+  }
+
+  if (!chunks.length) {
+    toast(t("noReadableText"));
+    return;
+  }
+
+  await speakChunks(chunks);
 }
 
 async function toggleBilingualPage() {
@@ -424,7 +604,7 @@ function isReadableBlock(element) {
     return false;
   }
 
-  if (element.closest(".sbr-selection-card, .sbr-bilingual-translation, .sbr-page-toast")) {
+  if (element.closest(".sbr-selection-card, .sbr-podcast-drawer, .sbr-bilingual-translation, .sbr-page-toast")) {
     return false;
   }
 
@@ -457,7 +637,7 @@ function isReadableTextNode(node) {
     return false;
   }
 
-  if (parent.closest(".sbr-selection-card, .sbr-bilingual-translation, .sbr-page-toast")) {
+  if (parent.closest(".sbr-selection-card, .sbr-podcast-drawer, .sbr-bilingual-translation, .sbr-page-toast")) {
     return false;
   }
 
@@ -482,26 +662,6 @@ function insertBlockTranslation(block, translated) {
   }
 
   const translation = document.createElement("div");
-  translation.className = "sbr-bilingual-translation";
-  translation.textContent = clean;
-  applyMatchedTranslationStyle(translation, anchor);
-  insertAfter(anchor, translation);
-  return true;
-}
-
-function insertTranslation(textNode, translated) {
-  const clean = String(translated || "").trim();
-  if (!clean || clean === textNode.nodeValue.trim()) {
-    return false;
-  }
-
-  const parent = textNode.parentElement;
-  if (!parent || hasNearbyTranslation(textNode, parent)) {
-    return false;
-  }
-
-  const anchor = getTranslationAnchor(textNode, parent);
-  const translation = document.createElement(shouldUseBlockTranslation(anchor) ? "div" : "span");
   translation.className = "sbr-bilingual-translation";
   translation.textContent = clean;
   applyMatchedTranslationStyle(translation, anchor);
@@ -555,97 +715,346 @@ function t(key, ...args) {
   return typeof value === "function" ? value(...args) : value;
 }
 
-function speakWithBrowser(text) {
-  const clean = String(text || "").trim();
-  if (!clean) {
-    return;
-  }
-
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(clean);
-  utterance.rate = Number(settings.speechRate) || 1;
-  utterance.pitch = Number(settings.speechPitch) || 1;
-  utterance.lang = /[\u4e00-\u9fff]/.test(clean) ? "zh-CN" : "en-US";
-  window.speechSynthesis.speak(utterance);
-}
-
-async function speak(text) {
+async function speak(text, options = {}) {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   if (!clean) {
     return;
   }
 
-  stopSpeech();
-  if (settings.ttsProvider !== "mimo") {
-    speakWithBrowser(clean);
+  const maxChars = settings.ttsProvider === "breeze"
+    ? { cjkMaxChars: 160, latinMaxChars: 320 }
+    : { cjkMaxChars: 600, latinMaxChars: 1200 };
+
+  const chunks = splitTextForTts(clean, maxChars);
+  await speakChunks(chunks.length ? chunks : [clean], options);
+}
+
+async function speakChunks(chunks, options = {}) {
+  if (!Array.isArray(chunks) || !chunks.length) {
     return;
   }
 
-  // Create AudioContext BEFORE async await to preserve user gesture
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === "suspended") {
-    await ctx.resume();
+  stopSpeech();
+  const sessionId = speechSessionId;
+  setActiveReadingElement(options.highlightElement || null);
+
+  if (settings.ttsProvider !== "mimo" && settings.ttsProvider !== "breeze") {
+    await speakWithBrowserChunks(chunks, sessionId);
+    return;
   }
 
+  // Create AudioContext synchronously before async awaits to preserve user gesture.
+  const ctx = SBRAudio.createAudioContext();
+  activeAudioCtx = ctx;
+  setSpeakingState(true);
+
+  let handedOffToBrowser = false;
   try {
-    toast(t("reading"));
-    const result = await synthesizeSpeech(clean);
-    if (result.provider !== "mimo") {
-      ctx.close();
-      speakWithBrowser(clean);
+    await SBRAudio.ensureAudioContextRunning(ctx);
+
+    for (let index = 0; index < chunks.length; index += 1) {
+      if (sessionId !== speechSessionId) {
+        return;
+      }
+
+      const textChunk = chunks[index];
+      toast(chunks.length > 1 ? t("readingProgress", index + 1, chunks.length) : t("reading"));
+
+      if (settings.ttsProvider === "breeze") {
+        await playBreezeChunk(ctx, textChunk, sessionId);
+      } else {
+        await playMimoChunk(ctx, textChunk, sessionId);
+      }
+    }
+  } catch (error) {
+    if (sessionId !== speechSessionId) {
       return;
     }
 
-    const binStr = atob(result.audioBase64);
-    const bytes = new Uint8Array(binStr.length);
-    for (let i = 0; i < binStr.length; i++) {
-      bytes[i] = binStr.charCodeAt(i);
+    closeAudioContext(ctx);
+    activePlayback = null;
+    const detail = error?.message || t("ttsFailed");
+
+    if (settings.ttsFallbackToBrowser !== false) {
+      handedOffToBrowser = true;
+      toast(t("ttsFallbackNotice", detail));
+      await speakWithBrowserChunks(chunks, sessionId);
+    } else {
+      toast(detail);
+    }
+  } finally {
+    if (!handedOffToBrowser && sessionId === speechSessionId) {
+      closeAudioContext(ctx);
+      activePlayback = null;
+      setActiveReadingElement(null);
+      setSpeakingState(false);
+    }
+  }
+}
+
+async function speakPodcastSegments(segments, callbacks = {}) {
+  if (!Array.isArray(segments) || !segments.length) {
+    callbacks.onFinished?.();
+    return;
+  }
+
+  stopSpeech();
+  const sessionId = speechSessionId;
+
+  const useExternal = settings.ttsProvider === "breeze" || settings.ttsProvider === "mimo";
+  const ctx = useExternal ? SBRAudio.createAudioContext() : null;
+  if (ctx) {
+    activeAudioCtx = ctx;
+  }
+  setSpeakingState(true);
+
+  try {
+    if (ctx) {
+      await SBRAudio.ensureAudioContextRunning(ctx);
     }
 
-    currentAudioCtx = ctx;
-    const buffer = await ctx.decodeAudioData(bytes.buffer);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.onended = () => {
-      ctx.close();
-      currentAudioCtx = null;
-      currentAudio = null;
-    };
-    currentAudio = { source, ctx };
-    source.start(0);
+    const maxChars = settings.ttsProvider === "breeze"
+      ? { cjkMaxChars: 160, latinMaxChars: 320 }
+      : { cjkMaxChars: 500, latinMaxChars: 1000 };
+
+    for (let segIndex = 0; segIndex < segments.length; segIndex += 1) {
+      if (sessionId !== speechSessionId) {
+        return;
+      }
+      const seg = segments[segIndex];
+      callbacks.onSegmentStart?.(segIndex);
+
+      const parts = splitTextForTts(seg.text, maxChars);
+      const speakParts = parts.length ? parts : [seg.text];
+
+      for (const part of speakParts) {
+        if (sessionId !== speechSessionId) {
+          return;
+        }
+        if (settings.ttsProvider === "breeze") {
+          await playBreezeChunk(ctx, part, sessionId);
+        } else if (settings.ttsProvider === "mimo") {
+          await playMimoChunk(ctx, part, sessionId);
+        } else {
+          await speakSingleBrowserUtterance(part);
+        }
+      }
+    }
   } catch (error) {
-    ctx.close();
-    toast(error.message || t("ttsFailed"));
-    speakWithBrowser(clean);
+    if (sessionId !== speechSessionId) {
+      return;
+    }
+    toast(error?.message || t("ttsFailed"));
+  } finally {
+    if (sessionId === speechSessionId) {
+      closeAudioContext(ctx);
+      activePlayback = null;
+      setSpeakingState(false);
+      callbacks.onFinished?.();
+    }
   }
+}
+
+async function playBreezeChunk(ctx, text, sessionId, overrides = {}) {
+  const isCancelled = () => sessionId !== speechSessionId;
+  const merged = { ...settings, ...overrides };
+  const cacheKey = getBreezeCacheKey(text, merged);
+  const cached = speechCache.get(cacheKey);
+
+  if (cached?.pcmBytes) {
+    const handle = SBRAudio.playPcm16Buffer(ctx, cached.pcmBytes, cached.sampleRate, { isCancelled });
+    activePlayback = handle;
+    await handle.promise;
+    if (activePlayback === handle) {
+      activePlayback = null;
+    }
+    return;
+  }
+
+  if (merged.breezeStream !== false) {
+    const handle = SBRAudio.playBreezeStream(
+      ctx,
+      text,
+      { ...overrides, prebufferSeconds: Number(merged.breezePrebufferSeconds) || 0.9 },
+      { isCancelled }
+    );
+    activePlayback = handle;
+    const result = await handle.promise;
+    if (activePlayback === handle) {
+      activePlayback = null;
+    }
+    if (!result?.cancelled && result?.pcmBytes) {
+      rememberSpeech(cacheKey, {
+        provider: "breeze",
+        sampleRate: result.sampleRate,
+        pcmBytes: result.pcmBytes
+      });
+    }
+    return;
+  }
+
+  const result = await sendRuntimeMessage({ type: "synthesizeSpeech", text, options: overrides });
+  if (isCancelled()) {
+    return;
+  }
+  if (result.provider !== "breeze" || !result.audioBase64) {
+    throw new Error(t("ttsFailed"));
+  }
+
+  const pcmBytes = decodeBase64(result.audioBase64);
+  const sampleRate = Number(result.sampleRate) || 24000;
+  rememberSpeech(cacheKey, { provider: "breeze", sampleRate, pcmBytes });
+
+  const handle = SBRAudio.playPcm16Buffer(ctx, pcmBytes, sampleRate, { isCancelled });
+  activePlayback = handle;
+  await handle.promise;
+  if (activePlayback === handle) {
+    activePlayback = null;
+  }
+}
+
+async function playMimoChunk(ctx, text, sessionId) {
+  const isCancelled = () => sessionId !== speechSessionId;
+  const cacheKey = getMimoCacheKey(text);
+  let audioBytes = speechCache.get(cacheKey)?.audioBytes;
+
+  if (!audioBytes) {
+    const result = await sendRuntimeMessage({ type: "synthesizeSpeech", text });
+    if (isCancelled()) {
+      return;
+    }
+    if (result.provider !== "mimo" || !result.audioBase64) {
+      throw new Error(t("ttsFailed"));
+    }
+    audioBytes = decodeBase64(result.audioBase64);
+    rememberSpeech(cacheKey, { provider: "mimo", audioBytes });
+  }
+
+  const handle = SBRAudio.playEncodedBuffer(ctx, audioBytes.buffer, { isCancelled });
+  activePlayback = handle;
+  await handle.promise;
+  if (activePlayback === handle) {
+    activePlayback = null;
+  }
+}
+
+function speakSingleBrowserUtterance(part, pitchMultiplier = 1) {
+  return new Promise((resolve) => {
+    const utterance = new SpeechSynthesisUtterance(part);
+    utterance.rate = Number(settings.speechRate) || 1;
+    utterance.pitch = clamp((Number(settings.speechPitch) || 1) * pitchMultiplier, 0.5, 1.8);
+    utterance.lang = /[\u4e00-\u9fff]/.test(part) ? "zh-CN" : "en-US";
+    utterance.onend = () => resolve();
+    utterance.onerror = () => resolve();
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
+async function speakWithBrowserChunks(chunks, sessionId) {
+  if (!chunks.length) {
+    return;
+  }
+
+  setSpeakingState(true);
+  window.speechSynthesis.cancel();
+
+  try {
+    for (const part of chunks) {
+      if (sessionId !== speechSessionId) {
+        return;
+      }
+      await speakSingleBrowserUtterance(part, 1);
+    }
+  } finally {
+    if (sessionId === speechSessionId) {
+      setActiveReadingElement(null);
+      setSpeakingState(false);
+    }
+  }
+}
+
+function setActiveReadingElement(element) {
+  if (activeReadingElement && activeReadingElement !== element) {
+    activeReadingElement.classList.remove("sbr-reading-block");
+  }
+  activeReadingElement = element || null;
+  if (activeReadingElement) {
+    activeReadingElement.classList.add("sbr-reading-block");
+  }
+  refreshSpeakButtons();
 }
 
 function stopSpeech() {
-  if (currentAudio) {
-    try { currentAudio.source?.stop(); } catch (_) { /* ignore */ }
-    try { currentAudio.ctx?.close(); } catch (_) { /* ignore */ }
-    currentAudio = null;
+  speechSessionId += 1;
+
+  if (activePlayback) {
+    try {
+      activePlayback.stop();
+    } catch (_) {
+      /* ignore */
+    }
+    activePlayback = null;
   }
-  if (currentAudioCtx) {
-    try { currentAudioCtx.close(); } catch (_) { /* ignore */ }
-    currentAudioCtx = null;
+
+  if (activeAudioCtx) {
+    closeAudioContext(activeAudioCtx);
   }
+
   window.speechSynthesis.cancel();
+  setActiveReadingElement(null);
+  setSpeakingState(false);
+  podcastController?.notifyStopped();
 }
 
-function synthesizeSpeech(text) {
-  const key = `${settings.ttsProvider}:${settings.mimoModel}:${settings.mimoSpeechLanguage}:${settings.mimoVoice}:${settings.mimoInstruction}:${text}`;
-  if (speechCache.has(key)) {
-    return speechCache.get(key);
+function closeAudioContext(ctx) {
+  if (!ctx) {
+    return;
   }
+  if (activeAudioCtx === ctx) {
+    activeAudioCtx = null;
+  }
+  try {
+    if (ctx.state !== "closed") {
+      void ctx.close();
+    }
+  } catch (_) {
+    /* ignore */
+  }
+}
 
-  const request = sendRuntimeMessage({ type: "synthesizeSpeech", text });
-  speechCache.set(key, request);
+function getBreezeCacheKey(text, merged = settings) {
+  let baseUrl = merged.breezeBaseUrl || "";
+  try {
+    baseUrl = normalizeBreezeBaseUrl(baseUrl);
+  } catch (_) {
+    /* keep raw */
+  }
+  const voice = String(merged.breezeVoice || "").trim();
+  const instruction = resolveBreezeInstruction(text, merged);
+  return [
+    "breeze",
+    baseUrl,
+    voice,
+    merged.breezeCfgScale,
+    merged.breezeSeed,
+    merged.breezeTemperature,
+    merged.breezeTopP,
+    merged.breezeTopK,
+    merged.breezeRepetitionPenalty,
+    instruction,
+    text
+  ].join(":");
+}
+
+function getMimoCacheKey(text) {
+  return `mimo:${settings.mimoModel}:${settings.mimoSpeechLanguage}:${settings.mimoVoice}:${settings.mimoInstruction}:${settings.mimoAudioFormat}:${text}`;
+}
+
+function rememberSpeech(key, value) {
+  speechCache.set(key, value);
   if (speechCache.size > 30) {
     speechCache.delete(speechCache.keys().next().value);
   }
-  return request;
 }
 
 function getSelectedText() {
@@ -676,7 +1085,7 @@ function toast(message) {
   node.className = "sbr-page-toast";
   node.textContent = message;
   document.documentElement.append(node);
-  setTimeout(() => node.remove(), 2600);
+  setTimeout(() => node.remove(), 2800);
 }
 
 function clamp(value, min, max) {
@@ -689,11 +1098,6 @@ function chunk(items, size) {
     chunks.push(items.slice(index, index + size));
   }
   return chunks;
-}
-
-function hasNearbyTranslation(textNode, parent) {
-  const anchor = getTranslationAnchor(textNode, parent);
-  return getNextElement(anchor)?.classList.contains("sbr-bilingual-translation");
 }
 
 function getTranslationAnchor(textNode, parent) {
